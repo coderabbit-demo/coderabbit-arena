@@ -21,7 +21,7 @@
   "license": "MIT",
   "dependencies": {
     "axios": "0.21.0",
-    "debug": "4.4.3",
+    "debug": "4.4.2",
     "express": "^4.19.2",
     "js-yaml": "3.13.0",
     "lodash": "4.17.20",
