@@ -3,7 +3,8 @@ import express, { NextFunction, Request, RequestHandler, Response } from "expres
 import { BookingService, ConflictError, NotFoundError } from "../services/bookingService";
 import { ValidationError } from "../domain/time";
 import { RecurrenceError } from "../recurrence/types";
-import { ReportError } from "../reports/types";
+import { ReportError, SORT_KEYS } from "../reports/types";
+import { isSortKey, rankResources } from "../reports/reports";
 import { reportToCsv } from "../reports/csv";
 import { reportToMarkdown } from "../reports/markdown";
 import { reportToPdf } from "../reports/pdf";
@@ -404,13 +405,25 @@ export function createApp(deps: AppDependencies) {
   // --- reports --------------------------------------------------------------
 
   app.get("/reports/utilization", requirePermission("reports:read"), wrap(async (req, res) => {
-    const report = service.utilizationReport({
-      window: {
-        from: queryString(req, "from") ?? "",
-        to: queryString(req, "to") ?? "",
-      },
-      rules: req.body?.rules,
-    });
+    const sort = queryString(req, "sort");
+    if (sort !== undefined && !isSortKey(sort)) {
+      throw new ReportError(`'sort' must be one of: ${SORT_KEYS.join(", ")}`);
+    }
+    const order = queryString(req, "order");
+    if (order !== undefined && order !== "asc" && order !== "desc") {
+      throw new ReportError("'order' must be 'asc' or 'desc'");
+    }
+
+    const report = rankResources(
+      service.utilizationReport({
+        window: {
+          from: queryString(req, "from") ?? "",
+          to: queryString(req, "to") ?? "",
+        },
+        rules: req.body?.rules,
+      }),
+      { sort, order, top: queryNumber(req, "top") },
+    );
 
     const format = queryString(req, "format");
     if (format === "csv") {

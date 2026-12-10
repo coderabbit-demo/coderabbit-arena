@@ -1,12 +1,16 @@
+import { orderBy, sumBy, take } from "lodash";
 import { Booking, Resource, TimeRange } from "../domain/types";
 import { overlaps, parseRange } from "../domain/time";
 import { quote } from "../pricing/pricing";
 import { PricingRules } from "../pricing/types";
 import {
+  RankOptions,
   ReportError,
   ReportInput,
   ReportWindow,
   ResourceUtilization,
+  SORT_KEYS,
+  SortKey,
   UtilizationReport,
 } from "./types";
 
@@ -132,6 +136,42 @@ export function buildUtilizationReport(
     resources: perResource,
     totalRevenueCents,
     averageUtilization,
+  };
+}
+
+/** Which field of a resource row each sort key reads. */
+const SORT_FIELDS: Record<SortKey, keyof ResourceUtilization> = {
+  name: "resourceName",
+  bookings: "bookingCount",
+  utilization: "utilization",
+  revenue: "revenueCents",
+};
+
+export function isSortKey(value: string): value is SortKey {
+  return (SORT_KEYS as readonly string[]).includes(value);
+}
+
+/**
+ * Order the resources in a report and optionally keep only the first `top`.
+ * Ties fall back to the resource name so the output is stable. Totals are
+ * recomputed over the rows that remain, so a "top 5" report adds up.
+ */
+export function rankResources(report: UtilizationReport, options: RankOptions): UtilizationReport {
+  const sort = options.sort ?? "name";
+  const order = options.order ?? (sort === "name" ? "asc" : "desc");
+  if (options.top !== undefined && (!Number.isInteger(options.top) || options.top < 1)) {
+    throw new ReportError("'top' must be a positive whole number");
+  }
+
+  const ranked = orderBy(report.resources, [SORT_FIELDS[sort], "resourceName"], [order, "asc"]);
+  const resources = options.top === undefined ? ranked : take(ranked, options.top);
+
+  const capacity = sumBy(resources, "capacityMinutes");
+  return {
+    window: report.window,
+    resources,
+    totalRevenueCents: sumBy(resources, "revenueCents"),
+    averageUtilization: capacity === 0 ? 0 : sumBy(resources, "bookedMinutes") / capacity,
   };
 }
 

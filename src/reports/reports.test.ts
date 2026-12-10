@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildUtilizationReport, formatUtilization } from "./reports";
-import { ReportError } from "./types";
+import { buildUtilizationReport, formatUtilization, isSortKey, rankResources } from "./reports";
+import { ReportError, ResourceUtilization, UtilizationReport } from "./types";
 import { Booking, Resource } from "../domain/types";
 import { PricingRules } from "../pricing/types";
 
@@ -139,5 +139,67 @@ describe("formatUtilization", () => {
     expect(formatUtilization(0.5)).toBe("50%");
     expect(formatUtilization(0.427)).toBe("43%");
     expect(formatUtilization(1)).toBe("100%");
+  });
+});
+
+describe("rankResources", () => {
+  function row(name: string, bookingCount: number, bookedMinutes: number, revenueCents: number): ResourceUtilization {
+    return {
+      resourceId: name.toLowerCase(),
+      resourceName: name,
+      bookingCount,
+      bookedMinutes,
+      capacityMinutes: 1000,
+      utilization: bookedMinutes / 1000,
+      revenueCents,
+    };
+  }
+
+  const report: UtilizationReport = {
+    window,
+    resources: [row("Cedar", 2, 300, 9000), row("Atlas", 5, 300, 4000), row("Birch", 1, 800, 12000)],
+    totalRevenueCents: 25000,
+    averageUtilization: 1400 / 3000,
+  };
+
+  const names = (r: UtilizationReport) => r.resources.map((x) => x.resourceName);
+
+  it("sorts by name ascending by default", () => {
+    expect(names(rankResources(report, {}))).toEqual(["Atlas", "Birch", "Cedar"]);
+  });
+
+  it("sorts numeric fields descending by default", () => {
+    expect(names(rankResources(report, { sort: "revenue" }))).toEqual(["Birch", "Cedar", "Atlas"]);
+    expect(names(rankResources(report, { sort: "bookings" }))).toEqual(["Atlas", "Cedar", "Birch"]);
+  });
+
+  it("breaks ties by name", () => {
+    expect(names(rankResources(report, { sort: "utilization", order: "asc" }))).toEqual([
+      "Atlas",
+      "Cedar",
+      "Birch",
+    ]);
+  });
+
+  it("keeps the top N and recomputes the totals over them", () => {
+    const top = rankResources(report, { sort: "revenue", top: 2 });
+    expect(names(top)).toEqual(["Birch", "Cedar"]);
+    expect(top.totalRevenueCents).toBe(21000);
+    expect(top.averageUtilization).toBeCloseTo(1100 / 2000);
+  });
+
+  it("does not reorder the report it was given", () => {
+    rankResources(report, { sort: "revenue" });
+    expect(names(report)).toEqual(["Cedar", "Atlas", "Birch"]);
+  });
+
+  it("rejects a top that is not a positive whole number", () => {
+    expect(() => rankResources(report, { top: 0 })).toThrow(ReportError);
+    expect(() => rankResources(report, { top: 1.5 })).toThrow(ReportError);
+  });
+
+  it("recognises the supported sort keys", () => {
+    expect(isSortKey("revenue")).toBe(true);
+    expect(isSortKey("constructor")).toBe(false);
   });
 });
