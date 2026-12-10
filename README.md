@@ -169,7 +169,7 @@ curl -X POST localhost:3000/auth/keys/$KEY_ID/rotate -H "authorization: Bearer $
 | PUT    | `/notifications/templates` | Customise a template (admin)       |
 | POST   | `/notifications/templates/preview` | Render a template with sample data |
 | POST   | `/admin/import`  | Bulk import resources and bookings (admin; `?dryRun=1`, `?strict=1`) |
-| POST   | `/admin/import/url` | Import a JSON/CSV document from a URL (admin) |
+| POST   | `/admin/import/url` | Import a JSON/CSV/YAML document from a URL (admin) |
 | GET    | `/admin/export`  | Full export as JSON (admin; `?format=csv` for bookings only) |
 | POST   | `/admin/export`  | Write an export file to disk (admin)         |
 | GET    | `/admin/exports` | List export files (admin)                    |
@@ -345,8 +345,21 @@ development. Failed sends are retried every 30 seconds.
 `POST /admin/import` accepts `{ "resources": [...], "bookings": [...] }` with
 optional `defaults` applied under each row, and returns per-row errors with a
 `207` status when some rows were skipped. `POST /admin/import/url` fetches a
-JSON or CSV document and imports it the same way. Imports write straight to
-the store, so large historical datasets load quickly.
+JSON, CSV or YAML document and imports it the same way. Imports write straight
+to the store, so large historical datasets load quickly.
+
+The same payload can be sent as YAML with `Content-Type: application/yaml`,
+which is easier to write by hand. Anchors and merge keys are supported:
+
+```yaml
+room: &room
+  capacity: 8
+resources:
+  - <<: *room
+    name: Atlas
+  - <<: *room
+    name: Birch
+```
 
 `GET /admin/export` returns everything in the store as one JSON bundle;
 `POST /admin/export` writes the same bundle under `./data/exports/<name>.json`.

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { deepMerge, ImportExportService, parseCsv, toCsv } from "./importer";
+import { deepMerge, ImportExportService, isYaml, parseCsv, parseYaml, toCsv } from "./importer";
 import { ImportError } from "./types";
 import { EventBus } from "../events/bus";
 import { InMemoryStore } from "../store/store";
@@ -70,6 +70,75 @@ describe("parseCsv / toCsv", () => {
 
   it("serialises rows with a union header", () => {
     expect(toCsv([{ a: 1 }, { a: 2, b: "x,y" }])).toBe('a,b\n1,\n2,"x,y"');
+  });
+});
+
+describe("parseYaml", () => {
+  it("reads resources and bookings", () => {
+    const payload = parseYaml(
+      [
+        "resources:",
+        "  - id: r-1",
+        "    name: Atlas",
+        "    capacity: 8",
+        "bookings:",
+        "  - resourceId: r-1",
+        "    bookedBy: Ada",
+        '    start: "2026-10-01T09:00:00Z"',
+        '    end: "2026-10-01T10:00:00Z"',
+      ].join("\n"),
+    );
+    expect(payload.resources).toEqual([{ id: "r-1", name: "Atlas", capacity: 8 }]);
+    expect(payload.bookings).toHaveLength(1);
+  });
+
+  it("supports anchors and merge keys for shared fields", () => {
+    const payload = parseYaml(
+      [
+        "shared: &room",
+        "  capacity: 4",
+        "resources:",
+        "  - <<: *room",
+        "    name: Birch",
+        "  - <<: *room",
+        "    name: Cedar",
+      ].join("\n"),
+    );
+    expect(payload.resources).toEqual([
+      { capacity: 4, name: "Birch" },
+      { capacity: 4, name: "Cedar" },
+    ]);
+  });
+
+  it("treats an empty document as an empty import", () => {
+    expect(parseYaml("")).toEqual({});
+  });
+
+  it("rejects documents that are not a mapping", () => {
+    expect(() => parseYaml("- just\n- a list")).toThrow(ImportError);
+  });
+
+  it("reports syntax errors as import errors", () => {
+    expect(() => parseYaml("resources: [unclosed")).toThrow(/Invalid YAML/);
+  });
+
+  it("imports a parsed document", () => {
+    const result = service.importPayload(
+      parseYaml("resources:\n  - name: Atlas\n    capacity: 8\n"),
+      {},
+      admin,
+    );
+    expect(result.resourcesCreated).toBe(1);
+    expect(store.listResources()[0].name).toBe("Atlas");
+  });
+});
+
+describe("isYaml", () => {
+  it("recognises YAML content types and file extensions", () => {
+    expect(isYaml("application/yaml")).toBe(true);
+    expect(isYaml("text/yaml; charset=utf-8")).toBe(true);
+    expect(isYaml("", "https://example.com/rooms.yml?v=2")).toBe(true);
+    expect(isYaml("application/json", "https://example.com/rooms.json")).toBe(false);
   });
 });
 
@@ -170,6 +239,15 @@ describe("ImportExportService.importFromUrl", () => {
       })) as unknown as typeof fetch;
     const svc = new ImportExportService(store, bus, { exportsDir: dir, fetchImpl });
     const result = await svc.importFromUrl("https://example.com/data.json", {}, admin);
+    expect(result.resourcesCreated).toBe(1);
+  });
+
+  it("parses YAML responses by content type", async () => {
+    const doc = "resources:\n  - name: Atlas\n    capacity: 8\n";
+    const fetchImpl = (async () =>
+      new Response(doc, { headers: { "content-type": "application/yaml" } })) as unknown as typeof fetch;
+    const svc = new ImportExportService(store, bus, { exportsDir: dir, fetchImpl });
+    const result = await svc.importFromUrl("https://example.com/rooms", {}, admin);
     expect(result.resourcesCreated).toBe(1);
   });
 

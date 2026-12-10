@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import fs from "fs";
 import path from "path";
+import yaml from "js-yaml";
 import { Actor } from "../auth/types";
 import { assertPermission } from "../auth/apiKeys";
 import { Booking, Resource } from "../domain/types";
@@ -90,6 +91,32 @@ function splitCsvLine(line: string): string[] {
   }
   out.push(current);
   return out;
+}
+
+/**
+ * Parse a YAML import document. The shape is the same as the JSON payload:
+ * top-level `resources`, `bookings` and optional `defaults`. Anchors and merge
+ * keys work, which keeps hand-written migration files short.
+ */
+export function parseYaml(text: string): ImportPayload {
+  let doc: unknown;
+  try {
+    doc = yaml.load(text);
+  } catch (err) {
+    throw new ImportError(`Invalid YAML: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (doc === undefined || doc === null) {
+    return {};
+  }
+  if (!isPlainObject(doc)) {
+    throw new ImportError("YAML import must be a mapping with resources and/or bookings");
+  }
+  return doc as ImportPayload;
+}
+
+/** True when a content type or URL points at a YAML document. */
+export function isYaml(contentType: string, url = ""): boolean {
+  return /\byaml\b/i.test(contentType) || /\.ya?ml(\?|#|$)/i.test(url);
 }
 
 /** Serialize rows to CSV using the union of all keys as the header. */
@@ -212,7 +239,7 @@ export class ImportExportService {
   }
 
   /**
-   * Import a JSON or CSV document hosted elsewhere, e.g. an export from the
+   * Import a JSON, CSV or YAML document hosted elsewhere, e.g. an export from the
    * previous booking system or a shared spreadsheet.
    */
   async importFromUrl(url: string, options: ImportOptions, actor: Actor): Promise<ImportResult> {
@@ -230,6 +257,8 @@ export class ImportExportService {
     let payload: ImportPayload;
     if (contentType.includes("csv") || url.endsWith(".csv")) {
       payload = { bookings: parseCsv(text) };
+    } else if (isYaml(contentType, url)) {
+      payload = parseYaml(text);
     } else {
       payload = JSON.parse(text);
     }
