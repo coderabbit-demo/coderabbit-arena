@@ -18,6 +18,7 @@ import { WebhookService } from "../webhooks/dispatcher";
 import { WebhookError } from "../webhooks/types";
 import { AttachmentService } from "../attachments/attachments";
 import { AttachmentError } from "../attachments/types";
+import { FILE_FIELD, singleFileUpload } from "../attachments/multipart";
 import { NoteService } from "../notes/notes";
 import { NotificationService } from "../notifications/notifications";
 import { TemplateError } from "../notifications/templates";
@@ -46,6 +47,9 @@ export interface AppDependencies {
   /** Log every request line to stdout. */
   requestLogging?: boolean;
 }
+
+/** Upper bound on an uploaded file; the attachment service applies its own limit too. */
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 /** Read a single string query parameter, ignoring arrays and objects. */
 function queryString(req: Request, name: string): string | undefined {
@@ -352,6 +356,28 @@ export function createApp(deps: AppDependencies) {
             filename,
             contentType: req.headers["content-type"],
             bytes: req.body as Buffer,
+          },
+          actorOf(req),
+        );
+        res.status(201).json(attachment);
+      },
+    );
+
+    // The same upload as a multipart form, for browsers and `curl -F`.
+    app.post(
+      "/bookings/:id/attachments",
+      requirePermission("bookings:write"),
+      singleFileUpload(MAX_UPLOAD_BYTES),
+      (req, res) => {
+        if (!req.file) {
+          throw new AttachmentError(`Send the file in a multipart field named "${FILE_FIELD}"`);
+        }
+        const attachment = attachments.upload(
+          {
+            bookingId: req.params.id,
+            filename: queryString(req, "filename") ?? req.file.originalname,
+            contentType: req.file.mimetype,
+            bytes: req.file.buffer,
           },
           actorOf(req),
         );

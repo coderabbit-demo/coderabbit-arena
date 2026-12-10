@@ -159,6 +159,7 @@ curl -X POST localhost:3000/auth/keys/$KEY_ID/rotate -H "authorization: Bearer $
 | GET    | `/notes/search`  | Search notes (`?q=<regex>`)                  |
 | GET    | `/notes/mine`    | Notes written with the calling key           |
 | PUT    | `/bookings/:id/attachments` | Upload a file (`?filename=`, raw body) |
+| POST   | `/bookings/:id/attachments` | Upload a file as `multipart/form-data` (field `file`) |
 | GET    | `/bookings/:id/attachments` | List attachments                   |
 | GET    | `/attachments/:id` | Download an attachment (`?download=1` to force) |
 | DELETE | `/attachments/:id` | Remove an attachment                       |
@@ -305,6 +306,10 @@ booking, and are limited to `BOOKING_MAX_ATTACHMENT_BYTES` (default 25 MiB).
 curl -X PUT "localhost:3000/bookings/<id>/attachments?filename=agenda.pdf" \
   -H "authorization: Bearer $KEY" -H 'content-type: application/pdf' \
   --data-binary @agenda.pdf
+
+# or as a form upload, which takes the filename and type from the file
+curl -X POST localhost:3000/bookings/<id>/attachments \
+  -H "authorization: Bearer $KEY" -F file=@agenda.pdf
 
 curl -X POST localhost:3000/bookings/<id>/notes \
   -H "authorization: Bearer $KEY" -H 'content-type: application/json' \
