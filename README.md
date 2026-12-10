@@ -59,6 +59,13 @@ BOOKING_DEMO_DATA=true BOOKING_ADMIN_KEY=bk_change_me_to_something_long npm run 
 That creates three resources and about twenty bookings around today. Sign in
 with the `BOOKING_ADMIN_KEY` value.
 
+For a larger or differently shaped data set, load a running server through the
+API instead (`--help` lists the options, `--dry-run` prints the requests):
+
+```bash
+BOOKING_ADMIN_KEY=bk_change_me_to_something_long npm run seed -- --rooms 5 --days 14 --per-day 3
+```
+
 ## Authentication
 
 Every route except `GET /health` requires an API key. Send it as a bearer
