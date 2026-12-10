@@ -21,7 +21,7 @@ import { NoteService } from "../notes/notes";
 import { NotificationService } from "../notifications/notifications";
 import { TemplateError } from "../notifications/templates";
 import { assertAnonymous, InviteError, InviteService } from "../invites/invites";
-import { ImportExportService } from "../importexport/importer";
+import { ImportExportService, parseYaml } from "../importexport/importer";
 import { ImportError } from "../importexport/types";
 import { RateLimiter, RateLimitError } from "./rateLimit";
 import { SettingsService } from "../services/settings";
@@ -147,6 +147,10 @@ export function createApp(deps: AppDependencies) {
     app.use(rateLimiter.middleware());
   }
   app.use(express.json({ limit: "5mb" }));
+  // Bulk imports can also be sent as YAML; the body arrives as a string.
+  app.use(
+    express.text({ type: ["application/yaml", "application/x-yaml", "text/yaml"], limit: "5mb" }),
+  );
 
   // Liveness is unauthenticated.
   app.get("/health", (_req, res) => {
@@ -432,7 +436,7 @@ export function createApp(deps: AppDependencies) {
   if (importer) {
     app.post("/admin/import", requirePermission("resources:write"), (req, res) => {
       const result = importer.importPayload(
-        req.body ?? {},
+        typeof req.body === "string" ? parseYaml(req.body) : req.body ?? {},
         { dryRun: queryBool(req, "dryRun"), continueOnError: !queryBool(req, "strict") },
         actorOf(req),
       );
