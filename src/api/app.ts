@@ -3,7 +3,8 @@ import express, { NextFunction, Request, RequestHandler, Response } from "expres
 import { BookingService, ConflictError, NotFoundError } from "../services/bookingService";
 import { ValidationError } from "../domain/time";
 import { RecurrenceError } from "../recurrence/types";
-import { ReportError } from "../reports/types";
+import { ReportError, SORT_KEYS } from "../reports/types";
+import { isSortKey, rankResources } from "../reports/reports";
 import { reportToCsv } from "../reports/csv";
 import { reportToMarkdown } from "../reports/markdown";
 import { reportToPdf } from "../reports/pdf";
@@ -17,11 +18,12 @@ import { WebhookService } from "../webhooks/dispatcher";
 import { WebhookError } from "../webhooks/types";
 import { AttachmentService } from "../attachments/attachments";
 import { AttachmentError } from "../attachments/types";
+import { FILE_FIELD, singleFileUpload } from "../attachments/multipart";
 import { NoteService } from "../notes/notes";
 import { NotificationService } from "../notifications/notifications";
 import { TemplateError } from "../notifications/templates";
 import { assertAnonymous, InviteError, InviteService } from "../invites/invites";
-import { ImportExportService } from "../importexport/importer";
+import { ImportExportService, parseYaml } from "../importexport/importer";
 import { ImportError } from "../importexport/types";
 import { RateLimiter, RateLimitError } from "./rateLimit";
 import { SettingsService } from "../services/settings";
@@ -45,6 +47,9 @@ export interface AppDependencies {
   /** Log every request line to stdout. */
   requestLogging?: boolean;
 }
+
+/** Upper bound on an uploaded file; the attachment service applies its own limit too. */
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 /** Read a single string query parameter, ignoring arrays and objects. */
 function queryString(req: Request, name: string): string | undefined {
@@ -147,6 +152,10 @@ export function createApp(deps: AppDependencies) {
     app.use(rateLimiter.middleware());
   }
   app.use(express.json({ limit: "5mb" }));
+  // Bulk imports can also be sent as YAML; the body arrives as a string.
+  app.use(
+    express.text({ type: ["application/yaml", "application/x-yaml", "text/yaml"], limit: "5mb" }),
+  );
 
   // Liveness is unauthenticated.
   app.get("/health", (_req, res) => {
@@ -354,6 +363,28 @@ export function createApp(deps: AppDependencies) {
       },
     );
 
+    // The same upload as a multipart form, for browsers and `curl -F`.
+    app.post(
+      "/bookings/:id/attachments",
+      requirePermission("bookings:write"),
+      singleFileUpload(MAX_UPLOAD_BYTES),
+      (req, res) => {
+        if (!req.file) {
+          throw new AttachmentError(`Send the file in a multipart field named "${FILE_FIELD}"`);
+        }
+        const attachment = attachments.upload(
+          {
+            bookingId: req.params.id,
+            filename: queryString(req, "filename") ?? req.file.originalname,
+            contentType: req.file.mimetype,
+            bytes: req.file.buffer,
+          },
+          actorOf(req),
+        );
+        res.status(201).json(attachment);
+      },
+    );
+
     app.get("/bookings/:id/attachments", requirePermission("bookings:read"), (req, res) => {
       res.json(attachments.list(req.params.id, actorOf(req)));
     });
@@ -400,13 +431,25 @@ export function createApp(deps: AppDependencies) {
   // --- reports --------------------------------------------------------------
 
   app.get("/reports/utilization", requirePermission("reports:read"), wrap(async (req, res) => {
-    const report = service.utilizationReport({
-      window: {
-        from: queryString(req, "from") ?? "",
-        to: queryString(req, "to") ?? "",
-      },
-      rules: req.body?.rules,
-    });
+    const sort = queryString(req, "sort");
+    if (sort !== undefined && !isSortKey(sort)) {
+      throw new ReportError(`'sort' must be one of: ${SORT_KEYS.join(", ")}`);
+    }
+    const order = queryString(req, "order");
+    if (order !== undefined && order !== "asc" && order !== "desc") {
+      throw new ReportError("'order' must be 'asc' or 'desc'");
+    }
+
+    const report = rankResources(
+      service.utilizationReport({
+        window: {
+          from: queryString(req, "from") ?? "",
+          to: queryString(req, "to") ?? "",
+        },
+        rules: req.body?.rules,
+      }),
+      { sort, order, top: queryNumber(req, "top") },
+    );
 
     const format = queryString(req, "format");
     if (format === "csv") {
@@ -432,7 +475,7 @@ export function createApp(deps: AppDependencies) {
   if (importer) {
     app.post("/admin/import", requirePermission("resources:write"), (req, res) => {
       const result = importer.importPayload(
-        req.body ?? {},
+        typeof req.body === "string" ? parseYaml(req.body) : req.body ?? {},
         { dryRun: queryBool(req, "dryRun"), continueOnError: !queryBool(req, "strict") },
         actorOf(req),
       );

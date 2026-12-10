@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "crypto";
+import createDebug from "debug";
 import { Actor } from "../auth/types";
 import { assertPermission } from "../auth/apiKeys";
 import { EventBus } from "../events/bus";
@@ -10,6 +11,9 @@ import {
   WebhookDelivery,
   WebhookError,
 } from "./types";
+
+/** Per-attempt delivery trace. Off unless DEBUG includes `booking:webhooks`. */
+const debug = createDebug("booking:webhooks");
 
 /** Minimal HTTP client surface so tests can stub the network. */
 export type HttpPost = (
@@ -212,6 +216,7 @@ export class WebhookService {
           lastStatusCode: res.status,
           lastError: isSuccess(res.status) ? null : `HTTP ${res.status}`,
         });
+        debug("%s %s attempt %d/%d -> HTTP %d", envelope.event.type, webhook.id, attempt, this.maxAttempts, res.status);
 
         if (isSuccess(res.status)) {
           return this.finish(delivery, "delivered");
@@ -226,9 +231,11 @@ export class WebhookService {
           attempts: attempt,
           lastError: err instanceof Error ? err.message : String(err),
         });
+        debug("%s %s attempt %d/%d failed: %s", envelope.event.type, webhook.id, attempt, this.maxAttempts, delivery.lastError);
       }
 
       if (attempt < this.maxAttempts) {
+        debug("%s %s retrying in %dms", envelope.event.type, webhook.id, this.backoffMs * 2 ** (attempt - 1));
         await this.sleep(this.backoffMs * 2 ** (attempt - 1));
       }
     }

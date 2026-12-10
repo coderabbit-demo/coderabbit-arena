@@ -59,6 +59,13 @@ BOOKING_DEMO_DATA=true BOOKING_ADMIN_KEY=bk_change_me_to_something_long npm run 
 That creates three resources and about twenty bookings around today. Sign in
 with the `BOOKING_ADMIN_KEY` value.
 
+For a larger or differently shaped data set, load a running server through the
+API instead (`--help` lists the options, `--dry-run` prints the requests):
+
+```bash
+BOOKING_ADMIN_KEY=bk_change_me_to_something_long npm run seed -- --rooms 5 --days 14 --per-day 3
+```
+
 ## Authentication
 
 Every route except `GET /health` requires an API key. Send it as a bearer
@@ -132,7 +139,7 @@ curl -X POST localhost:3000/auth/keys/$KEY_ID/rotate -H "authorization: Bearer $
 | POST   | `/auth/keys/:id/rotate` | Replace a key's secret (admin, or the key itself) |
 | POST   | `/resources`     | Create a bookable resource                   |
 | GET    | `/resources`     | List resources                               |
-| PUT    | `/resources/:id/photo` | Set a resource photo from a URL (`{url}`) |
+| PUT    | `/resources/:id/photo` | Set a resource photo from a URL (`{url}`; 5 MB and 10 s limits) |
 | GET    | `/resources/:id/photo` | Fetch the stored resource photo          |
 | POST   | `/bookings`      | Create a booking (rejects conflicts)         |
 | POST   | `/bookings/recurring` | Create a recurring booking series       |
@@ -141,7 +148,7 @@ curl -X POST localhost:3000/auth/keys/$KEY_ID/rotate -H "authorization: Bearer $
 | DELETE | `/bookings/:id`  | Cancel a booking                             |
 | POST   | `/bookings/:id/share` | Create a public read-only share link for a booking |
 | GET    | `/shared/:token` | View a shared booking (unauthenticated)      |
-| GET    | `/reports/utilization` | Utilization report (`?from=&to=`, `&format=csv\|md`) |
+| GET    | `/reports/utilization` | Utilization report (`?from=&to=`, `&format=csv\|md`, `&sort=name\|bookings\|utilization\|revenue`, `&order=asc\|desc`, `&top=N`) |
 | GET    | `/audit`         | Audit log (admin; filter by `action`, `actorKeyId`, `subjectId`, `from`, `to`; paginate with `limit`, `offset`) |
 | POST   | `/webhooks`      | Register a webhook (admin)                   |
 | GET    | `/webhooks`      | List webhooks (admin)                        |
@@ -159,6 +166,7 @@ curl -X POST localhost:3000/auth/keys/$KEY_ID/rotate -H "authorization: Bearer $
 | GET    | `/notes/search`  | Search notes (`?q=<regex>`)                  |
 | GET    | `/notes/mine`    | Notes written with the calling key           |
 | PUT    | `/bookings/:id/attachments` | Upload a file (`?filename=`, raw body) |
+| POST   | `/bookings/:id/attachments` | Upload a file as `multipart/form-data` (field `file`) |
 | GET    | `/bookings/:id/attachments` | List attachments                   |
 | GET    | `/attachments/:id` | Download an attachment (`?download=1` to force) |
 | DELETE | `/attachments/:id` | Remove an attachment                       |
@@ -169,7 +177,7 @@ curl -X POST localhost:3000/auth/keys/$KEY_ID/rotate -H "authorization: Bearer $
 | PUT    | `/notifications/templates` | Customise a template (admin)       |
 | POST   | `/notifications/templates/preview` | Render a template with sample data |
 | POST   | `/admin/import`  | Bulk import resources and bookings (admin; `?dryRun=1`, `?strict=1`) |
-| POST   | `/admin/import/url` | Import a JSON/CSV document from a URL (admin) |
+| POST   | `/admin/import/url` | Import a JSON/CSV/YAML document from a URL (admin) |
 | GET    | `/admin/export`  | Full export as JSON (admin; `?format=csv` for bookings only) |
 | POST   | `/admin/export`  | Write an export file to disk (admin)         |
 | GET    | `/admin/exports` | List export files (admin)                    |
@@ -306,6 +314,10 @@ curl -X PUT "localhost:3000/bookings/<id>/attachments?filename=agenda.pdf" \
   -H "authorization: Bearer $KEY" -H 'content-type: application/pdf' \
   --data-binary @agenda.pdf
 
+# or as a form upload, which takes the filename and type from the file
+curl -X POST localhost:3000/bookings/<id>/attachments \
+  -H "authorization: Bearer $KEY" -F file=@agenda.pdf
+
 curl -X POST localhost:3000/bookings/<id>/notes \
   -H "authorization: Bearer $KEY" -H 'content-type: application/json' \
   -d '{"text":"Guest needs parking","visibleToBooker":false}'
@@ -345,8 +357,21 @@ development. Failed sends are retried every 30 seconds.
 `POST /admin/import` accepts `{ "resources": [...], "bookings": [...] }` with
 optional `defaults` applied under each row, and returns per-row errors with a
 `207` status when some rows were skipped. `POST /admin/import/url` fetches a
-JSON or CSV document and imports it the same way. Imports write straight to
-the store, so large historical datasets load quickly.
+JSON, CSV or YAML document and imports it the same way. Imports write straight
+to the store, so large historical datasets load quickly.
+
+The same payload can be sent as YAML with `Content-Type: application/yaml`,
+which is easier to write by hand. Anchors and merge keys are supported:
+
+```yaml
+room: &room
+  capacity: 8
+resources:
+  - <<: *room
+    name: Atlas
+  - <<: *room
+    name: Birch
+```
 
 `GET /admin/export` returns everything in the store as one JSON bundle;
 `POST /admin/export` writes the same bundle under `./data/exports/<name>.json`.
@@ -376,6 +401,7 @@ restrict browser origins; when unset any origin may call the API.
 | `ALLOWED_ORIGINS` | any | Comma-separated browser origins |
 | `REQUEST_LOGGING` | `true` | One JSON line per request on stdout |
 | `BOOKING_DEMO_DATA` | `false` | Seed demo resources and bookings at start-up |
+| `DEBUG` | unset | `booking:webhooks` traces every webhook delivery attempt on stderr |
 
 ## Design notes
 
