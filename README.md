@@ -401,6 +401,7 @@ restrict browser origins; when unset any origin may call the API.
 | `ALLOWED_ORIGINS` | any | Comma-separated browser origins |
 | `REQUEST_LOGGING` | `true` | One JSON line per request on stdout |
 | `BOOKING_DEMO_DATA` | `false` | Seed demo resources and bookings at start-up |
+| `DEBUG` | unset | `booking:webhooks` traces every webhook delivery attempt on stderr |
 
 ## Design notes
 
