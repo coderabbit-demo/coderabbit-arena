@@ -40,6 +40,19 @@ export interface ReportInput {
   rules?: PricingRules;
 }
 
+/** Fields a report can be sorted by. */
+export const SORT_KEYS = ["name", "bookings", "utilization", "revenue"] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+
+export interface RankOptions {
+  /** Field to sort by. Defaults to the resource name. */
+  sort?: SortKey;
+  /** Defaults to ascending for names and descending for numbers. */
+  order?: "asc" | "desc";
+  /** Keep only the first N resources after sorting. */
+  top?: number;
+}
+
 export class ReportError extends Error {
   constructor(message: string) {
     super(message);

@@ -141,7 +141,7 @@ curl -X POST localhost:3000/auth/keys/$KEY_ID/rotate -H "authorization: Bearer $
 | DELETE | `/bookings/:id`  | Cancel a booking                             |
 | POST   | `/bookings/:id/share` | Create a public read-only share link for a booking |
 | GET    | `/shared/:token` | View a shared booking (unauthenticated)      |
-| GET    | `/reports/utilization` | Utilization report (`?from=&to=`, `&format=csv\|md`) |
+| GET    | `/reports/utilization` | Utilization report (`?from=&to=`, `&format=csv\|md`, `&sort=name\|bookings\|utilization\|revenue`, `&order=asc\|desc`, `&top=N`) |
 | GET    | `/audit`         | Audit log (admin; filter by `action`, `actorKeyId`, `subjectId`, `from`, `to`; paginate with `limit`, `offset`) |
 | POST   | `/webhooks`      | Register a webhook (admin)                   |
 | GET    | `/webhooks`      | List webhooks (admin)                        |
