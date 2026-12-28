@@ -146,6 +146,7 @@ curl -X POST localhost:3000/auth/keys/$KEY_ID/rotate -H "authorization: Bearer $
 | GET    | `/bookings`      | List bookings, paginated (`?resourceId=`, `limit`, `cursor`) |
 | GET    | `/bookings/search` | Search bookings by booker name (`?q=<regex>`) |
 | DELETE | `/bookings/:id`  | Cancel a booking                             |
+| POST   | `/bookings/purge` | Permanently delete old bookings (`?olderThanDays=`, `?dryRun=1`) |
 | POST   | `/bookings/:id/share` | Create a public read-only share link for a booking |
 | GET    | `/shared/:token` | View a shared booking (unauthenticated)      |
 | GET    | `/reports/utilization` | Utilization report (`?from=&to=`, `&format=csv\|md`, `&sort=name\|bookings\|utilization\|revenue`, `&order=asc\|desc`, `&top=N`) |
@@ -375,6 +376,20 @@ resources:
 
 `GET /admin/export` returns everything in the store as one JSON bundle;
 `POST /admin/export` writes the same bundle under `./data/exports/<name>.json`.
+
+### Booking retention
+
+`POST /bookings/purge?olderThanDays=90` permanently deletes bookings that ended
+more than 90 days ago, along with their notes and attachments. Add `dryRun=1`
+to see how many records would go without deleting anything:
+
+```bash
+curl -X POST "localhost:3000/bookings/purge?olderThanDays=90&dryRun=1" \
+  -H "authorization: Bearer $KEY"
+```
+
+The response holds the cutoff and the number of bookings, notes and attachments.
+Each purge is written to the audit log as `retention.completed`.
 
 ### Rate limiting and CORS
 

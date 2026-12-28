@@ -50,6 +50,13 @@ export type DomainEvent =
       resourcesCreated: number;
       bookingsCreated: number;
       skipped: number;
+    }
+  | {
+      type: "retention.completed";
+      cutoff: string;
+      bookings: number;
+      notes: number;
+      attachments: number;
     };
 
 export type EventType = DomainEvent["type"];
@@ -85,6 +92,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   "invite.created",
   "invite.accepted",
   "import.completed",
+  "retention.completed",
 ];
 
 export function isEventType(value: unknown): value is EventType {

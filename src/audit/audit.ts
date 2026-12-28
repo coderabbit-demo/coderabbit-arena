@@ -156,6 +156,17 @@ export function summarize(event: DomainEvent): Pick<AuditEntry, "subjectType" | 
           skipped: event.skipped,
         },
       };
+    case "retention.completed":
+      return {
+        subjectType: "retention",
+        subjectId: `retention-${Date.now()}`,
+        details: {
+          cutoff: event.cutoff,
+          bookings: event.bookings,
+          notes: event.notes,
+          attachments: event.attachments,
+        },
+      };
   }
 }
 

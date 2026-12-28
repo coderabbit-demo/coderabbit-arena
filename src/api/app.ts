@@ -26,6 +26,7 @@ import { assertAnonymous, InviteError, InviteService } from "../invites/invites"
 import { ImportExportService, parseYaml } from "../importexport/importer";
 import { ImportError } from "../importexport/types";
 import { RateLimiter, RateLimitError } from "./rateLimit";
+import { RetentionService } from "../services/retention";
 import { SettingsService } from "../services/settings";
 import { ResourcePhotoService } from "../services/resourcePhotos";
 
@@ -42,6 +43,7 @@ export interface AppDependencies {
   rateLimiter?: RateLimiter;
   settings?: SettingsService;
   resourcePhotos?: ResourcePhotoService;
+  retention?: RetentionService;
   /** Browser origins allowed to call the API. Empty allows any origin. */
   allowedOrigins?: string[];
   /** Log every request line to stdout. */
@@ -141,6 +143,7 @@ export function createApp(deps: AppDependencies) {
     rateLimiter,
     settings,
     resourcePhotos,
+    retention,
   } = deps;
 
   const app = express();
@@ -313,6 +316,17 @@ export function createApp(deps: AppDependencies) {
     const booking = service.cancelBooking(req.params.id, actorOf(req));
     res.json(booking);
   });
+
+  if (retention) {
+    app.post("/bookings/purge", requirePermission("bookings:write"), (req, res) => {
+      res.json(
+        retention.purge(
+          { olderThanDays: queryNumber(req, "olderThanDays"), dryRun: queryBool(req, "dryRun") },
+          actorOf(req),
+        ),
+      );
+    });
+  }
 
   // --- notes ----------------------------------------------------------------
 
