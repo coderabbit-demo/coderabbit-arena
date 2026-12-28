@@ -19,6 +19,7 @@ export interface BookingStore {
   addBooking(booking: Booking): Booking;
   getBooking(id: string): Booking | undefined;
   updateBooking(booking: Booking): Booking;
+  removeBooking(id: string): boolean;
   bookingsForResource(resourceId: string, confirmedOnly?: boolean): Booking[];
   listBookings(): Booking[];
 }
@@ -82,6 +83,10 @@ export class InMemoryStore implements Store {
   updateBooking(booking: Booking): Booking {
     this.bookings.set(booking.id, booking);
     return booking;
+  }
+
+  removeBooking(id: string): boolean {
+    return this.bookings.delete(id);
   }
 
   /** All bookings for a resource, optionally filtered to confirmed ones. */
